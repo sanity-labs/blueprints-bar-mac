@@ -4,6 +4,7 @@ struct ResourceDetailView: View {
     @Environment(AppState.self) private var appState
     let resource: Resource
 
+    @State private var lastOperation: Result<Operation, any Error>?
     @State private var functionLogs: Result<[FunctionLog], any Error>?
     @State private var logReloads = 0
 
@@ -20,7 +21,6 @@ struct ResourceDetailView: View {
                 MetadataGrid(rows: [
                     ("Resource ID", resource.id),
                     ("External ID", resource.externalId),
-                    ("Operation ID", resource.operationId),
                     ("Created", resource.createdAt.dateTimeSeconds),
                     ("Updated", resource.updatedAt.dateTimeSeconds),
                 ])
@@ -44,6 +44,12 @@ struct ResourceDetailView: View {
             }
             .listRowSeparator(.hidden)
 
+            Section {
+                lastOperationRow
+            } header: {
+                SectionHeader("Last Operation")
+            }
+
             if resource.isFunction {
                 Section {
                     functionLogRows
@@ -54,7 +60,23 @@ struct ResourceDetailView: View {
             }
         }
         .listStyle(.plain)
+        .task { await loadLastOperation() }
         .task(id: logReloads) { await loadFunctionLogs() }
+    }
+
+    @ViewBuilder
+    private var lastOperationRow: some View {
+        switch lastOperation {
+        case nil:
+            ProgressView()
+                .frame(maxWidth: .infinity)
+        case .failure(let error):
+            Text("\(resource.operationId): \(error.localizedDescription)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        case .success(let operation):
+            OperationRow(operation: operation)
+        }
     }
 
     private var functionLogsHeader: some View {
@@ -99,6 +121,14 @@ struct ResourceDetailView: View {
             }
             .padding(8)
             .background(.fill.tertiary, in: .rect(cornerRadius: 6))
+        }
+    }
+
+    private func loadLastOperation() async {
+        do {
+            lastOperation = .success(try await appState.client.getOperation(stackID: resource.stackId, operationID: resource.operationId))
+        } catch {
+            if !Task.isCancelled { lastOperation = .failure(error) }
         }
     }
 

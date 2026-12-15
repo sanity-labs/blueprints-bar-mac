@@ -38,11 +38,18 @@ struct OperationDetailView: View {
     }
 
     private var metadata: [(String, String?)] {
-        [
+        let actor = current.actor
+        return [
+            ("Kind", current.kind.label),
             ("Created", current.createdAt.dateTimeSeconds),
             ("Completed", current.completedAt?.dateTimeSeconds),
             ("Duration", current.duration),
             ("Blueprint ID", current.blueprintId),
+            ("User", actor?.userId),
+            ("Project user", actor?.projectUserId),
+            ("Token type", actor?.tokenType),
+            ("Token scope", actor?.tokenScope.map { "\($0.type) \($0.id)" }),
+            ("Permission", actor?.permission),
         ]
     }
 

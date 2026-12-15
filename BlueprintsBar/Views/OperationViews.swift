@@ -70,7 +70,7 @@ struct OperationRow: View {
                     Text("No message")
                         .foregroundStyle(.tertiary)
                 }
-                Caption(id: operation.id, parts: [operation.createdAt.dateTime])
+                Caption(id: operation.id, parts: [operation.kind.label, operation.createdAt.dateTime])
             }
             Spacer()
             OperationStatusView(status: operation.status, duration: operation.duration)

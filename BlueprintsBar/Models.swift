@@ -80,6 +80,7 @@ extension Timed {
 
 nonisolated struct RecentOperation: Decodable, Hashable, Sendable, Timed {
     let id: String
+    let kind: OperationKind?
     let status: OperationStatus
     let createdAt: Date
     let completedAt: Date?
@@ -89,9 +90,11 @@ nonisolated struct Operation: Decodable, Hashable, Identifiable, Sendable, Timed
     let id: String
     let stackId: String
     let blueprintId: String
+    let kind: OperationKind
     let status: OperationStatus
     let systemMessage: String?
     let userMessage: String?
+    let actor: OperationActor?
     let createdAt: Date
     let completedAt: Date?
 
@@ -107,7 +110,7 @@ nonisolated struct Operation: Decodable, Hashable, Identifiable, Sendable, Timed
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, stackId, blueprintId, status, systemMessage, userMessage
+        case id, stackId, blueprintId, kind, status, systemMessage, userMessage, actor
         case createdAt, completedAt
     }
 
@@ -116,9 +119,11 @@ nonisolated struct Operation: Decodable, Hashable, Identifiable, Sendable, Timed
         id = try c.decode(String.self, forKey: .id)
         stackId = try c.decode(String.self, forKey: .stackId)
         blueprintId = try c.decode(String.self, forKey: .blueprintId)
+        kind = try c.decodeIfPresent(OperationKind.self, forKey: .kind) ?? .unknown
         status = try c.decode(OperationStatus.self, forKey: .status)
         systemMessage = try c.decodeIfPresent(String.self, forKey: .systemMessage)
         userMessage = try c.decodeIfPresent(String.self, forKey: .userMessage)
+        actor = try? c.decodeIfPresent(OperationActor.self, forKey: .actor)
         createdAt = try c.decode(Date.self, forKey: .createdAt)
         completedAt = try c.decodeIfPresent(Date.self, forKey: .completedAt)
     }
@@ -144,6 +149,36 @@ nonisolated enum OperationStatus: String, Decodable, Hashable, Sendable {
     }
 
     var isActive: Bool { self == .queued || self == .inProgress }
+}
+
+nonisolated enum OperationKind: String, Decodable, Hashable, Sendable {
+    case create, deploy, destroy, promote, unknown
+    case preDeploy = "pre_deploy"
+
+    init(from decoder: any Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+
+    var label: String? {
+        switch self {
+        case .unknown: nil
+        case .preDeploy: "pre-deploy"
+        default: rawValue
+        }
+    }
+}
+
+nonisolated struct OperationActor: Decodable, Hashable, Sendable {
+    struct TokenScope: Decodable, Hashable, Sendable {
+        let type: String
+        let id: String
+    }
+
+    let userId: String
+    let projectUserId: String?
+    let tokenType: String?
+    let tokenScope: TokenScope?
+    let permission: String?
 }
 
 nonisolated struct Resource: Decodable, Hashable, Identifiable, Sendable {

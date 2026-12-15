@@ -45,7 +45,7 @@ struct StackDetailView: View {
                 Caption(id: current.id, parts: [current.resourceSummary])
                 if let operation = current.recentOperation {
                     StatusIndicator(status: operation.status)
-                    Caption(id: operation.id, parts: [operation.createdAt.dateTime, operation.duration])
+                    Caption(id: operation.id, parts: [operation.kind?.label, operation.createdAt.dateTime, operation.duration])
                 }
             }
         }

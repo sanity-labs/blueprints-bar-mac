@@ -19,11 +19,11 @@ Model types are `nonisolated` so that decoding does not need the main actor.
 
 ### Data loading pattern
 
-All API data is loaded lazily with `.task {}` on the view that needs it. `Loader` (in `Views/Components.swift`) wraps one load: spinner, content, or a `ContentUnavailableView` with Retry. Each tab in the stack detail view is its own `Loader`, so it fetches when selected and again on every visit. The stack read endpoint updates the header (name, recent operation, resource count) without blocking the tabs; the header shows the list data until then.
+All API data is loaded lazily with `.task {}` on the view that needs it. `Loader` (in `Views/Components.swift`) wraps one load: spinner, content, or a `ContentUnavailableView` with Retry. Each tab in the stack detail view is its own `Loader`, so it fetches when selected and again on every visit. The stack read endpoint updates the header (name, recent operation with kind, resource count) without blocking the tabs; the header shows the list data until then.
 
-`OperationDetailView` loads the single operation (for messages) and the logs together. The logs do not wait for the operation, and a failed operation refresh keeps the list-derived data.
+`OperationDetailView` loads the single operation (for messages and `actor`) and the logs together. The logs do not wait for the operation, and a failed operation refresh keeps the list-derived data.
 
-`ResourceDetailView` shows the list data as is: the resource read endpoint adds nothing and has returned 404 for valid IDs.
+`ResourceDetailView` shows the list data as is: the resource read endpoint adds nothing and has returned 404 for valid IDs. It loads the resource's last operation with `operationId`.
 
 The stack list is sorted client-side by `recentOperation?.createdAt ?? createdAt`, descending. The API doesn't guarantee ordering by recent activity.
 
@@ -60,7 +60,13 @@ The app supports multiple API environments. Additional environments are only sho
 
 `Operation.title` is the row title: `userMessage`, then the first non-empty line of `systemMessage`. Rows without either show "No message" with `.tertiary` styling.
 
+`Operation.kind` is `create`, `deploy`, `pre_deploy`, `destroy`, `promote`, or `unknown`; `unknown` and missing values are not shown. `Operation.actor` is the identity and permission that authorized the operation (`userId`, `projectUserId`, `tokenType`, `tokenScope`, `permission`). The API returns it from the operation endpoints but does not document it in OpenAPI yet; older operations have `null`.
+
 `Resource` exposes `resolvedParameters` (parameters with templates expanded). Rendered in `ResourceDetailView` as a collapsed `DisclosureGroup`, only when non-nil and non-empty.
+
+The operations list filter `resourceId` returns at most one operation: the one that last wrote the resource (`resources.operation_id`). For grouped resources (compound IDs such as `RS-FN-xxx:yyy`) it returns none. So the app reads `Resource.operationId` directly.
+
+The app does not use the log stream (SSE) endpoint, which may be retired, or the resource search and discover endpoints.
 
 ## Display conventions
 
@@ -70,7 +76,7 @@ Many list rows and metadata blocks render small `·`-separated runs of text. To 
 
 1. `id` (monospaced)
 2. counts (e.g. "5 resources")
-3. kind / type (resource type without the `sanity.` prefix)
+3. kind / type (operation kind, or resource type without the `sanity.` prefix)
 4. timestamp (the row's primary event time)
 5. secondary refs (parent IDs, etc.)
 
@@ -85,7 +91,7 @@ Captions don't use label prefixes. Fields are positional only. Use `Caption`.
 3. status text (uppercase caption, when meaningful)
 4. chevron (when navigable)
 
-**Header metadata** (e.g. `StackDetailView.header`) is freer than list rows but groups into clusters: identity (`id · count`) first, then the recent-operation cluster (`statusIndicator opId · createdAt · Xs`). Duration stays inside the operation cluster since the header has no list-row right column.
+**Header metadata** (e.g. `StackDetailView.header`) is freer than list rows but groups into clusters: identity (`id · count`) first, then the recent-operation cluster (`statusIndicator opId · kind · createdAt · Xs`). Duration stays inside the operation cluster since the header has no list-row right column.
 
 **Detail views** (single-resource, single-operation) are a plain `List` with sections. Labeled values go in a `MetadataGrid`, which skips nil values, like the admin inspector. The caption-line convention applies only to list rows and the stack header.
 

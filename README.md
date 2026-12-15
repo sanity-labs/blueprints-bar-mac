@@ -25,7 +25,7 @@ npx @sanity/cli login
 
 ## Usage
 
-Click the menubar icon to open the popover. Select an organization or project, then browse stacks.
+Click the menubar icon to open the popover. Select an organization or project, then browse stacks. A stack shows its resources, operations, and logs. An operation shows its kind, who started it, its messages, and its execution log.
 
 - **Open in Window** — from the menu, detach into a standalone resizable window
 - **Quit** — from the menu, or ⌘Q
