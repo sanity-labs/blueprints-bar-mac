@@ -2,11 +2,12 @@ import SwiftUI
 
 struct LogRowView: View {
     let log: LogEntry
+    var showsDate = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
-                Text(log.timestamp.dateTimeSeconds)
+                Text(showsDate ? log.timestamp.dateTimeSeconds : log.timestamp.timeSeconds)
                     .foregroundStyle(.tertiary)
                 if let level = log.level?.uppercased(), level != "INFO" {
                     Text(level)

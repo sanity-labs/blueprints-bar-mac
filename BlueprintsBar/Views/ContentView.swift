@@ -47,6 +47,7 @@ struct ContentView: View {
                 .foregroundStyle(.secondary)
         }
         .buttonStyle(.plain)
+        .keyboardShortcut("[", modifiers: .command)
         .help("Back")
     }
 

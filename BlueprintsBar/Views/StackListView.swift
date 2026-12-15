@@ -14,7 +14,7 @@ struct StackListView: View {
                     Divider()
                     List(sorted(stacks)) { stack in
                         ChevronButton {
-                            appState.path.append(.stack(stack))
+                            appState.openStack(stack)
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(stack.name)

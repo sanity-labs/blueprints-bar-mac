@@ -6,6 +6,7 @@ struct OperationDetailView: View {
 
     @State private var fullOperation: Operation?
     @State private var logs: Result<[LogEntry], any Error>?
+    @State private var reloads = 0
 
     private var current: Operation { fullOperation ?? operation }
 
@@ -21,11 +22,26 @@ struct OperationDetailView: View {
             Section {
                 logRows
             } header: {
-                SectionHeader("Logs")
+                HStack {
+                    SectionHeader("Logs")
+                    Spacer()
+                    if case .success(let logs) = logs, !logs.isEmpty {
+                        Button("Copy Logs", systemImage: "doc.on.doc") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(transcript(logs), forType: .string)
+                        }
+                    }
+                    Button("Reload", systemImage: "arrow.clockwise") {
+                        reloads += 1
+                    }
+                    .disabled(logs == nil)
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
             }
         }
         .listStyle(.plain)
-        .task { await load() }
+        .task(id: reloads) { await load() }
     }
 
     private var header: some View {
@@ -86,19 +102,26 @@ struct OperationDetailView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         case .success(let logs):
-            ForEach(logs) { LogRowView(log: $0) }
+            ForEach(logs) { LogRowView(log: $0, showsDate: false) }
         }
     }
 
     private func load() async {
+        logs = nil
         async let refreshed = try? appState.client.getOperation(stackID: operation.stackId, operationID: operation.id)
         do {
-            logs = .success(try await appState.client.listLogs(operationID: operation.id))
+            let entries = try await appState.client.listLogs(operationID: operation.id)
+            logs = .success(entries.sorted { $0.timestamp < $1.timestamp })
         } catch {
             if !Task.isCancelled { logs = .failure(error) }
         }
         if let refreshed = await refreshed {
             fullOperation = refreshed
         }
+    }
+
+    private func transcript(_ logs: [LogEntry]) -> String {
+        logs.map { "[\($0.timestamp.timeSeconds)] \($0.level ?? "INFO") \($0.message)" }
+            .joined(separator: "\n")
     }
 }

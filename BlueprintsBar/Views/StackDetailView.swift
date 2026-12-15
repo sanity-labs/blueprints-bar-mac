@@ -5,21 +5,15 @@ struct StackDetailView: View {
     let stack: Stack
 
     @State private var fullStack: Stack?
-    @State private var tab = Tab.resources
-
-    private enum Tab: String, CaseIterable {
-        case resources = "Resources"
-        case operations = "Operations"
-        case logs = "Logs"
-    }
 
     private var current: Stack { fullStack ?? stack }
 
     var body: some View {
+        @Bindable var appState = appState
         VStack(spacing: 0) {
             header
-            Picker("Tab", selection: $tab) {
-                ForEach(Tab.allCases, id: \.self) { Text($0.rawValue) }
+            Picker("Tab", selection: $appState.stackTab) {
+                ForEach(StackTab.allCases, id: \.self) { Text($0.rawValue) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -27,7 +21,7 @@ struct StackDetailView: View {
             .padding(.bottom, 8)
             Divider()
 
-            switch tab {
+            switch appState.stackTab {
             case .resources: resources
             case .operations: operations
             case .logs: logs

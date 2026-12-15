@@ -13,15 +13,15 @@ Pure SwiftUI. Latest stable macOS only (macOS 27): the deployment target, local 
 
 Both scenes render the same `ContentView` and share a single `AppState` (via `@Observable` + `.environment()`). Navigation is a manual stack (`AppState.path: [Route]`), not `NavigationStack`. This keeps both scenes in sync without framework-level navigation conflicts.
 
-The API client (`BlueprintsClient`) is an immutable `nonisolated` `Sendable` struct. It holds the environment and the scope, and it calls the Blueprints, Functions, and Management APIs. Changing environment or scope creates a new client. `AppState` derives `environment` and `scope` from the client, so they cannot disagree.
+The API client (`BlueprintsClient`) is an immutable `nonisolated` `Sendable` struct. It holds the environment and the scope, and it calls the Blueprints, Functions, and Management APIs. Changing environment or scope creates a new client. `AppState` derives `environment` and `scope` from the client, so they cannot disagree. The last environment is saved in `UserDefaults` (`environment` key).
 
 Model types are `nonisolated` so that decoding does not need the main actor.
 
 ### Data loading pattern
 
-All API data is loaded lazily with `.task {}` on the view that needs it. `Loader` (in `Views/Components.swift`) wraps one load: spinner, content, or a `ContentUnavailableView` with Retry. Each tab in the stack detail view is its own `Loader`, so it fetches when selected and again on every visit. The stack read endpoint updates the header (name, recent operation with kind, resource count) without blocking the tabs; the header shows the list data until then.
+All API data is loaded lazily with `.task {}` on the view that needs it. `Loader` (in `Views/Components.swift`) wraps one load: spinner, content, or a `ContentUnavailableView` with Retry. Each tab in the stack detail view is its own `Loader`, so it fetches when selected and again on every visit. The selected tab is `AppState.stackTab`, so it survives navigation back from a resource or operation; `AppState.openStack` resets it. The stack read endpoint updates the header (name, recent operation with kind, resource count) without blocking the tabs; the header shows the list data until then.
 
-`OperationDetailView` loads the single operation (for messages and `actor`) and the logs together. The logs do not wait for the operation, and a failed operation refresh keeps the list-derived data.
+`OperationDetailView` loads the single operation (for messages and `actor`) and the logs together. The logs do not wait for the operation, and a failed operation refresh keeps the list-derived data. The Reload button runs both again.
 
 `ResourceDetailView` shows the list data as is: the resource read endpoint adds nothing and has returned 404 for valid IDs. It loads the resource's last operation with `operationId`.
 
@@ -95,7 +95,7 @@ Captions don't use label prefixes. Fields are positional only. Use `Caption`.
 
 **Detail views** (single-resource, single-operation) are a plain `List` with sections. Labeled values go in a `MetadataGrid`, which skips nil values, like the admin inspector. The caption-line convention applies only to list rows and the stack header.
 
-**Log rows** use `.system(.caption, design: .monospaced)` for the message body. The timestamp/level header is `.caption2` monospaced. Logs render inside a `List` with `.listStyle(.plain)`; do not replace this with a `ScrollView`.
+**Log rows** use `.system(.caption, design: .monospaced)` for the message body. The timestamp/level header is `.caption2` monospaced. Stack logs are newest first with the date; operation logs are oldest first with `HH:mm:ss`, like the admin execution log. Logs render inside a `List` with `.listStyle(.plain)`; do not replace this with a `ScrollView`.
 
 ## Build and Release
 
@@ -109,9 +109,19 @@ Always verify Release builds before pushing — stricter Swift concurrency:
 xcodebuild -project BlueprintsBar.xcodeproj -scheme BlueprintsBar -configuration Release -derivedDataPath build build
 ```
 
-GitHub Actions builds and releases on `v*` tags. The app is unsigned: users clear quarantine with `xattr -cr` or System Settings.
+GitHub Actions builds and releases on `v*` tags and sets `MARKETING_VERSION` from the tag. The app is unsigned: users clear quarantine with `xattr -cr` or System Settings.
 
 The project uses a folder-synchronized group (`PBXFileSystemSynchronizedRootGroup`), so new files under `BlueprintsBar/` join the target without project file edits. Info.plist keys come from `INFOPLIST_KEY_*` build settings.
+
+### Testing against staging
+
+The app starts on the last environment it used. To test on staging without calls to production, set it before launch:
+
+```
+defaults write io.sanity.BlueprintsBar environment staging
+```
+
+Delete the key afterward (`defaults delete io.sanity.BlueprintsBar environment`).
 
 ## Style Preferences
 

@@ -267,9 +267,18 @@ nonisolated extension Date {
         calendar: .current
     )
 
+    private static let timeSecondsStyle = Date.VerbatimFormatStyle(
+        format: "\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits):\(second: .twoDigits)",
+        timeZone: .current,
+        calendar: .current
+    )
+
     /// `yyyy-MM-dd HH:mm`
     var dateTime: String { formatted(Self.dateTimeStyle) }
 
     /// `yyyy-MM-dd HH:mm:ss`
     var dateTimeSeconds: String { formatted(Self.dateTimeSecondsStyle) }
+
+    /// `HH:mm:ss`
+    var timeSeconds: String { formatted(Self.timeSecondsStyle) }
 }

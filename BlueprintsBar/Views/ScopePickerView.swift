@@ -10,14 +10,22 @@ struct ScopePickerView: View {
     }
 
     var body: some View {
-        Loader(label: "Loading organizations…", load: loadScopes) { scopes in
-            VStack(spacing: 0) {
-                FilterField(prompt: "Filter organizations and projects…", text: $filter)
-                Divider()
-                list(scopes)
+        if appState.client.hasToken {
+            Loader(label: "Loading organizations…", load: loadScopes) { scopes in
+                VStack(spacing: 0) {
+                    FilterField(prompt: "Filter organizations and projects…", text: $filter)
+                    Divider()
+                    list(scopes)
+                }
+            }
+            .id(appState.environment)
+        } else {
+            ContentUnavailableView {
+                Label("Not Logged In", systemImage: "person.crop.circle.badge.questionmark")
+            } description: {
+                Text("Run `sanity login` to sign in to \(appState.environment.label).")
             }
         }
-        .id(appState.environment)
     }
 
     private func list(_ scopes: Scopes) -> some View {

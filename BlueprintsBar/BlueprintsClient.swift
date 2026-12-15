@@ -53,6 +53,8 @@ nonisolated struct BlueprintsClient: Sendable {
         self.token = Self.readToken(environment)
     }
 
+    var hasToken: Bool { !token.isEmpty }
+
     func withScope(_ scope: Scope?) -> BlueprintsClient {
         BlueprintsClient(environment: environment, scope: scope)
     }
