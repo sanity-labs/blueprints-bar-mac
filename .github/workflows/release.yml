@@ -10,9 +10,9 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: xcode-27
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Build
         run: |
@@ -28,7 +28,7 @@ jobs:
           zip -r "$GITHUB_WORKSPACE/BlueprintsBar.zip" BlueprintsBar.app
 
       - name: Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: BlueprintsBar.zip
           generate_release_notes: true

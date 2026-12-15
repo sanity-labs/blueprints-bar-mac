@@ -7,15 +7,14 @@ struct LogRowView: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
                 Text(log.timestamp.dateTimeSeconds)
-                    .font(.system(.caption2, design: .monospaced))
                     .foregroundStyle(.tertiary)
-                if let level = log.level, level.lowercased() != "info" {
-                    Text(level.uppercased())
-                        .font(.caption2)
+                if let level = log.level?.uppercased(), level != "INFO" {
+                    Text(level)
                         .fontWeight(.medium)
                         .foregroundStyle(levelColor(level))
                 }
             }
+            .font(.system(.caption2, design: .monospaced))
             Text(log.message)
                 .font(.system(.caption, design: .monospaced))
                 .textSelection(.enabled)
@@ -23,12 +22,10 @@ struct LogRowView: View {
     }
 
     private func levelColor(_ level: String) -> Color {
-        switch level.lowercased() {
-        case "error": .red
-        case "fatal": .pink
-        case "warn", "warning": .orange
-        case "debug": .gray
-        default: .primary
+        switch level {
+        case "ERROR", "FATAL": .red
+        case "WARN", "WARNING": .orange
+        default: .secondary
         }
     }
 }

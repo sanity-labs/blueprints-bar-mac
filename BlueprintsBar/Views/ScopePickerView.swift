@@ -2,153 +2,77 @@ import SwiftUI
 
 struct ScopePickerView: View {
     @Environment(AppState.self) private var appState
-    @State private var organizations: [Organization] = []
-    @State private var projects: [Project] = []
-    @State private var isLoading = true
-    @State private var error: String?
-    @State private var searchText = ""
+    @State private var filter = ""
 
-    var body: some View {
-        Group {
-            if isLoading {
-                loadingView
-            } else if let error {
-                errorView(error)
-            } else {
-                scopeList
-            }
-        }
-        .task(id: appState.environment) { await loadScopes() }
+    private struct Scopes {
+        let organizations: [Organization]
+        let projects: [String: [Project]]
     }
 
-    private var scopeList: some View {
-        VStack(spacing: 0) {
-            searchField
-            Divider()
-            List {
-                ForEach(filteredOrganizations, id: \.id) { org in
+    var body: some View {
+        Loader(label: "Loading organizations…", load: loadScopes) { scopes in
+            VStack(spacing: 0) {
+                FilterField(prompt: "Filter organizations and projects…", text: $filter)
+                Divider()
+                list(scopes)
+            }
+        }
+        .id(appState.environment)
+    }
+
+    private func list(_ scopes: Scopes) -> some View {
+        List {
+            ForEach(scopes.organizations) { org in
+                let orgMatches = matches(org.name)
+                let projects = (scopes.projects[org.id] ?? []).filter { orgMatches || matches($0.displayName) }
+                if orgMatches || !projects.isEmpty {
                     Section {
-                        Button {
+                        ChevronButton {
                             appState.selectScope(.organization(org))
                         } label: {
-                            HStack {
-                                Image(systemName: "building.2")
-                                    .foregroundStyle(.secondary)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(org.name)
-                                    Text("\(projectsForOrg(org.id).count) projects")
-                                        .font(.caption)
-                                        .foregroundStyle(.tertiary)
-                                }
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .foregroundStyle(.quaternary)
-                                    .font(.caption)
+                            Image(systemName: "building.2")
+                                .foregroundStyle(.secondary)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(org.name)
+                                Caption(id: org.id, parts: [projectCount(scopes.projects[org.id]?.count ?? 0)])
                             }
-                            .contentShape(Rectangle())
+                            Spacer()
                         }
-                        .buttonStyle(.plain)
-
-                        ForEach(filteredProjects(for: org.id), id: \.id) { project in
-                            Button {
+                        ForEach(projects) { project in
+                            ChevronButton {
                                 appState.selectScope(.project(project))
                             } label: {
-                                HStack {
-                                    Image(systemName: "folder")
-                                        .foregroundStyle(.secondary)
-                                    Text(project.displayName)
-                                    Spacer()
-                                    Image(systemName: "chevron.right")
-                                        .foregroundStyle(.quaternary)
-                                        .font(.caption)
-                                }
-                                .contentShape(Rectangle())
+                                Image(systemName: "folder")
+                                    .foregroundStyle(.secondary)
+                                Text(project.displayName)
+                                    .lineLimit(1)
+                                Spacer()
                             }
-                            .buttonStyle(.plain)
                             .padding(.leading, 20)
                         }
                     }
                 }
             }
-            .listStyle(.plain)
         }
+        .listStyle(.plain)
     }
 
-    private var searchField: some View {
-        HStack {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
-            TextField("Filter organizations and projects…", text: $searchText)
-                .textFieldStyle(.plain)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+    private func matches(_ text: String) -> Bool {
+        filter.isEmpty || text.localizedCaseInsensitiveContains(filter)
     }
 
-    private var filteredOrganizations: [Organization] {
-        guard !searchText.isEmpty else { return organizations }
-        return organizations.filter { org in
-            org.name.localizedCaseInsensitiveContains(searchText)
-            || projectsForOrg(org.id).contains { $0.displayName.localizedCaseInsensitiveContains(searchText) }
-        }
+    private func projectCount(_ count: Int) -> String {
+        "\(count) project\(count == 1 ? "" : "s")"
     }
 
-    private func filteredProjects(for orgID: String) -> [Project] {
-        let orgProjects = projectsForOrg(orgID)
-        guard !searchText.isEmpty else { return orgProjects }
-        if organizations.first(where: { $0.id == orgID })?.name
-            .localizedCaseInsensitiveContains(searchText) == true {
-            return orgProjects
-        }
-        return orgProjects.filter { $0.displayName.localizedCaseInsensitiveContains(searchText) }
-    }
-
-    private func projectsForOrg(_ orgID: String) -> [Project] {
-        projects
-            .filter { $0.organizationId == orgID }
-            .sorted { $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending }
-    }
-
-    private func loadScopes() async {
-        isLoading = true
-        error = nil
-        do {
-            async let orgs = appState.client.listOrganizations()
-            async let projs = appState.client.listProjects()
-            organizations = try await orgs.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-            projects = try await projs
-            isLoading = false
-        } catch {
-            self.error = error.localizedDescription
-            isLoading = false
-        }
-    }
-
-    private var loadingView: some View {
-        VStack {
-            Spacer()
-            ProgressView("Loading organizations…")
-            Spacer()
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    private func errorView(_ message: String) -> some View {
-        VStack(spacing: 12) {
-            Spacer()
-            Image(systemName: "exclamationmark.triangle")
-                .font(.title)
-                .foregroundStyle(.secondary)
-            Text(message)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            Button("Retry") {
-                Task { await loadScopes() }
-            }
-            Spacer()
-        }
-        .frame(maxWidth: .infinity)
-        .padding()
+    private func loadScopes() async throws -> Scopes {
+        async let organizations = appState.client.listOrganizations()
+        async let projects = appState.client.listProjects()
+        return Scopes(
+            organizations: try await organizations.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending },
+            projects: Dictionary(grouping: try await projects.sorted {
+                $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending
+            }, by: \.organizationId)
+        )
     }
 }

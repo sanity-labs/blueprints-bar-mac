@@ -36,4 +36,4 @@ Click the menubar icon to open the popover. Select an organization or project, t
 xcodebuild -project BlueprintsBar.xcodeproj -scheme BlueprintsBar -configuration Release build
 ```
 
-Requires Xcode 16+ and macOS 14+.
+Requires Xcode 27 and macOS 27.

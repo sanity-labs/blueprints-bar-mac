@@ -6,38 +6,36 @@ struct ContentView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            headerBar
+            header
             Divider()
-
-            if appState.selectedScope == nil {
-                ScopePickerView()
-            } else if let route = appState.navigationPath.last {
-                switch route {
-                case .stackDetail(let stack):
-                    StackDetailView(stack: stack)
-                case .resourceDetail(let stackID, let resource):
-                    ResourceDetailView(stackID: stackID, resource: resource)
-                case .operationDetail(let stackID, let operation):
-                    OperationDetailView(stackID: stackID, operation: operation)
+            Group {
+                switch appState.path.last {
+                case .stack(let stack): StackDetailView(stack: stack)
+                case .resource(let resource): ResourceDetailView(resource: resource)
+                case .operation(let operation): OperationDetailView(operation: operation)
+                case nil:
+                    if appState.scope == nil {
+                        ScopePickerView()
+                    } else {
+                        StackListView()
+                    }
                 }
-            } else {
-                StackListView()
             }
+            .frame(maxHeight: .infinity)
         }
         .frame(minWidth: 480, idealWidth: 480, minHeight: 560, idealHeight: 560)
     }
 
-    private var headerBar: some View {
+    private var header: some View {
         HStack(spacing: 8) {
-            if appState.navigationPath.isEmpty && appState.selectedScope != nil {
-                backButton { appState.clearScope() }
-            } else if !appState.navigationPath.isEmpty {
-                backButton { appState.navigationPath.removeLast() }
+            if !appState.path.isEmpty {
+                backButton { appState.path.removeLast() }
+            } else if appState.scope != nil {
+                backButton { appState.selectScope(nil) }
             }
-
             breadcrumb
             Spacer()
-            environmentPicker
+            menu
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -49,28 +47,18 @@ struct ContentView: View {
                 .foregroundStyle(.secondary)
         }
         .buttonStyle(.plain)
+        .help("Back")
     }
 
-    private func detachToWindow() {
-        openWindow(id: "detached")
-        NSApplication.shared.activate()
-    }
-
-    @ViewBuilder
     private var breadcrumb: some View {
         HStack(spacing: 4) {
             Text("Blueprints")
                 .fontWeight(.semibold)
-
-            if let scope = appState.selectedScope {
-                chevron
-                Text(scope.label)
-                    .foregroundStyle(.secondary)
-            }
-
-            if let stackName = currentStackName {
-                chevron
-                Text(stackName)
+            ForEach(Array(crumbs.enumerated()), id: \.offset) { _, crumb in
+                Image(systemName: "chevron.right")
+                    .font(.caption2)
+                    .foregroundStyle(.quaternary)
+                Text(crumb)
                     .foregroundStyle(.secondary)
             }
         }
@@ -78,55 +66,46 @@ struct ContentView: View {
         .lineLimit(1)
     }
 
-    private var chevron: some View {
-        Image(systemName: "chevron.right")
-            .foregroundStyle(.quaternary)
-            .font(.caption2)
-    }
-
-    private var currentStackName: String? {
-        for route in appState.navigationPath {
-            if case .stackDetail(let stack) = route {
-                return stack.name
-            }
+    private var crumbs: [String] {
+        var crumbs = appState.scope.map { [$0.label] } ?? []
+        if case .stack(let stack) = appState.path.first {
+            crumbs.append(stack.name)
         }
-        return nil
+        return crumbs
     }
 
-    private var environmentPicker: some View {
-        Menu {
-            ForEach(APIEnvironment.available, id: \.self) { env in
-                Button {
-                    appState.switchEnvironment(env)
-                } label: {
-                    HStack {
-                        Text(env.label)
-                        if env == appState.environment {
-                            Image(systemName: "checkmark")
-                        }
+    private var menu: some View {
+        HStack(spacing: 4) {
+            Circle()
+                .fill(appState.environment == .production ? .green : .orange)
+                .frame(width: 6, height: 6)
+            Menu {
+                Picker("Environment", selection: Binding(
+                    get: { appState.environment },
+                    set: { appState.switchEnvironment($0) }
+                )) {
+                    ForEach(APIEnvironment.available, id: \.self) { environment in
+                        Text(environment.label).tag(environment)
                     }
                 }
-            }
-            Divider()
-            Button("Open in Window") {
-                detachToWindow()
-            }
-            Divider()
-            Button("Quit BlueprintsBar") {
-                NSApplication.shared.terminate(nil)
-            }
-            .keyboardShortcut("q")
-        } label: {
-            HStack(spacing: 4) {
-                Circle()
-                    .fill(appState.environment == .production ? .green : .orange)
-                    .frame(width: 6, height: 6)
+                .pickerStyle(.inline)
+                Divider()
+                Button("Open in Window") {
+                    openWindow(id: "detached")
+                    NSApplication.shared.activate()
+                }
+                Divider()
+                Button("Quit BlueprintsBar") {
+                    NSApplication.shared.terminate(nil)
+                }
+                .keyboardShortcut("q")
+            } label: {
                 Text(appState.environment.label)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
             }
+            .menuStyle(.button)
+            .buttonStyle(.borderless)
+            .fixedSize()
         }
-        .menuStyle(.borderlessButton)
-        .fixedSize()
     }
 }

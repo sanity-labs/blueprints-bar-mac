@@ -1,69 +1,26 @@
 import SwiftUI
 
-@MainActor @Observable
+@Observable
 final class AppState {
-    var environment: APIEnvironment = .production
-    var client: BlueprintsClient
-    var functionsClient: FunctionsClient
-    var selectedScope: Scope?
-    var navigationPath: [Route] = []
+    private(set) var client = BlueprintsClient(environment: .production)
+    var path: [Route] = []
 
-    init() {
-        self.client = BlueprintsClient(environment: .production)
-        self.functionsClient = FunctionsClient(environment: .production)
-    }
+    var environment: APIEnvironment { client.environment }
+    var scope: Scope? { client.scope }
 
-    func switchEnvironment(_ env: APIEnvironment) {
-        environment = env
-        client = BlueprintsClient(environment: env)
-        functionsClient = FunctionsClient(environment: env)
-        selectedScope = nil
-        navigationPath = []
-    }
-
-    func selectScope(_ scope: Scope) {
-        selectedScope = scope
-        client = client.withScope(scope)
-        functionsClient = functionsClient.withScope(scope)
-        navigationPath = []
-    }
-
-    func clearScope() {
-        selectedScope = nil
+    func switchEnvironment(_ environment: APIEnvironment) {
         client = BlueprintsClient(environment: environment)
-        functionsClient = FunctionsClient(environment: environment)
-        navigationPath = []
+        path = []
+    }
+
+    func selectScope(_ scope: Scope?) {
+        client = client.withScope(scope)
+        path = []
     }
 }
 
 enum Route: Hashable {
-    case stackDetail(Stack)
-    case resourceDetail(stackID: String, Resource)
-    case operationDetail(stackID: String, Operation)
-}
-
-enum Scope: Hashable {
-    case organization(Organization)
-    case project(Project)
-
-    var label: String {
-        switch self {
-        case .organization(let org): org.name
-        case .project(let proj): proj.displayName
-        }
-    }
-
-    var scopeType: String {
-        switch self {
-        case .organization: "organization"
-        case .project: "project"
-        }
-    }
-
-    var scopeID: String {
-        switch self {
-        case .organization(let org): org.id
-        case .project(let proj): proj.id
-        }
-    }
+    case stack(Stack)
+    case resource(Resource)
+    case operation(Operation)
 }

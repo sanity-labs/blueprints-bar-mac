@@ -2,127 +2,96 @@ import SwiftUI
 
 struct OperationDetailView: View {
     @Environment(AppState.self) private var appState
-    let stackID: String
     let operation: Operation
 
     @State private var fullOperation: Operation?
-    @State private var logs: [LogEntry] = []
-    @State private var isLoading = true
-    @State private var error: String?
+    @State private var logs: Result<[LogEntry], any Error>?
 
-    private var displayOperation: Operation { fullOperation ?? operation }
+    private var current: Operation { fullOperation ?? operation }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text("Operation: \(displayOperation.id)")
-                        .font(.system(.callout, design: .monospaced))
-                        .textSelection(.enabled)
-                    StatusIndicator(status: displayOperation.status, size: 6)
-                    Text(displayOperation.status.uppercased())
-                        .font(.caption)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(.secondary)
-                    if let bp = displayOperation.blueprintId {
-                        Text("·")
-                            .font(.caption)
-                            .foregroundStyle(.quaternary)
-                        Text(bp)
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
-                    }
-                }
-                HStack(spacing: 8) {
-                    if let completed = displayOperation.completedAt {
-                        let duration = completed.timeIntervalSince(displayOperation.createdAt)
-                        Text("\(Int(duration))s")
-                            .fontWeight(.medium)
-                    }
-                    Text("Created: \(displayOperation.createdAt.dateTime)")
-                    if let completed = displayOperation.completedAt {
-                        Text("Completed: \(completed.dateTime)")
-                    }
-                }
-                .font(.caption)
-                .foregroundStyle(.tertiary)
+        List {
+            Section {
+                header
+                MetadataGrid(rows: metadata)
+                messages
             }
-            .padding(12)
+            .listRowSeparator(.hidden)
 
-            Divider()
-
-            messagesSection
-
-            Text("Logs")
-                .font(.subheadline)
-                .fontWeight(.semibold)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 12)
-                .padding(.top, 8)
-                .padding(.bottom, 4)
-
-            if isLoading {
-                VStack { Spacer(); ProgressView("Loading logs…"); Spacer() }
-                    .frame(maxWidth: .infinity)
-            } else if logs.isEmpty {
-                VStack { Spacer(); Text("No logs available").font(.callout).foregroundStyle(.secondary); Spacer() }
-                    .frame(maxWidth: .infinity)
-            } else {
-                List(logs) { log in
-                    LogRowView(log: log)
-                }
-                .listStyle(.plain)
+            Section {
+                logRows
+            } header: {
+                SectionHeader("Logs")
             }
         }
-        .task { await loadOperation() }
-        .task { await loadLogs() }
+        .listStyle(.plain)
+        .task { await load() }
+    }
+
+    private var header: some View {
+        HStack(spacing: 6) {
+            Text("Operation: \(current.id)")
+                .font(.system(.callout, design: .monospaced))
+                .textSelection(.enabled)
+            OperationStatusView(status: current.status)
+        }
+    }
+
+    private var metadata: [(String, String?)] {
+        [
+            ("Created", current.createdAt.dateTimeSeconds),
+            ("Completed", current.completedAt?.dateTimeSeconds),
+            ("Duration", current.duration),
+            ("Blueprint ID", current.blueprintId),
+        ]
     }
 
     @ViewBuilder
-    private var messagesSection: some View {
-        let system = displayOperation.systemMessage?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let user = displayOperation.userMessage?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let hasSystem = !(system ?? "").isEmpty
-        let hasUser = !(user ?? "").isEmpty
-
-        if hasSystem || hasUser {
-            VStack(alignment: .leading, spacing: 8) {
-                if hasUser, let user {
-                    sectionHeader("Message")
-                    Text(user)
-                        .font(.callout)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .textSelection(.enabled)
-                }
-                if hasSystem, let system {
-                    sectionHeader("System Message")
-                    Text(system)
-                        .font(.callout)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .textSelection(.enabled)
-                }
+    private var messages: some View {
+        if let message = current.userMessage?.trimmingCharacters(in: .whitespacesAndNewlines), !message.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                SectionHeader("Message")
+                Text(message)
+                    .font(.callout)
+                    .textSelection(.enabled)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            Divider()
+        }
+        if let message = current.systemMessage?.trimmingCharacters(in: .whitespacesAndNewlines), !message.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                SectionHeader("System Message")
+                CodeBlock(text: message)
+            }
         }
     }
 
-    private func sectionHeader(_ title: String) -> some View {
-        Text(title)
-            .font(.subheadline)
-            .fontWeight(.semibold)
-            .foregroundStyle(.secondary)
+    @ViewBuilder
+    private var logRows: some View {
+        switch logs {
+        case nil:
+            ProgressView()
+                .frame(maxWidth: .infinity)
+        case .failure(let error):
+            Text(error.localizedDescription)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        case .success(let logs) where logs.isEmpty:
+            Text("No logs were recorded for this operation.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        case .success(let logs):
+            ForEach(logs) { LogRowView(log: $0) }
+        }
     }
 
-    private func loadOperation() async {
-        do { fullOperation = try await appState.client.getOperation(stackID: stackID, operationID: operation.id) }
-        catch { /* keep list-derived data on failure */ }
-    }
-
-    private func loadLogs() async {
-        do { logs = try await appState.client.listLogs(operationID: operation.id) }
-        catch { self.error = error.localizedDescription }
-        isLoading = false
+    private func load() async {
+        async let refreshed = try? appState.client.getOperation(stackID: operation.stackId, operationID: operation.id)
+        do {
+            logs = .success(try await appState.client.listLogs(operationID: operation.id))
+        } catch {
+            if !Task.isCancelled { logs = .failure(error) }
+        }
+        if let refreshed = await refreshed {
+            fullOperation = refreshed
+        }
     }
 }

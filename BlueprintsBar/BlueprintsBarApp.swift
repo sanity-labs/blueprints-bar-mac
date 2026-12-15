@@ -5,11 +5,9 @@ struct BlueprintsBarApp: App {
     @State private var appState = AppState()
 
     var body: some Scene {
-        MenuBarExtra {
+        MenuBarExtra("Blueprints", systemImage: "square.stack.3d.up") {
             ContentView()
                 .environment(appState)
-        } label: {
-            Label("Blueprints", systemImage: "square.stack.3d.up")
         }
         .menuBarExtraStyle(.window)
 

@@ -6,24 +6,28 @@ BlueprintsBar is a native macOS menubar app for browsing Sanity Blueprints API d
 
 ## Architecture
 
-Pure SwiftUI, macOS 14+ (Sonoma) deployment target. The app uses two scenes:
+Pure SwiftUI. Latest stable macOS only (macOS 27): the deployment target, local Xcode, and the CI runner image move together to each new release, so the code has no availability checks. Swift 6 language mode with `MainActor` default isolation and approachable concurrency. The app uses two scenes:
 
 - `MenuBarExtra` with `.window` style — the primary popover UI
 - `Window` scene — a detachable standalone window opened via menu action
 
-Both scenes render the same `ContentView` and share a single `AppState` (via `@Observable` + `.environment()`). Navigation is a manual stack (`[Route]`) on `AppState`, not `NavigationStack` — this keeps both scenes in sync without framework-level navigation conflicts.
+Both scenes render the same `ContentView` and share a single `AppState` (via `@Observable` + `.environment()`). Navigation is a manual stack (`AppState.path: [Route]`), not `NavigationStack`. This keeps both scenes in sync without framework-level navigation conflicts.
 
-The API client (`BlueprintsClient`) is immutable and `Sendable`. Changing environment or scope creates a new client instance rather than mutating state.
+The API client (`BlueprintsClient`) is an immutable `nonisolated` `Sendable` struct. It holds the environment and the scope, and it calls the Blueprints, Functions, and Management APIs. Changing environment or scope creates a new client. `AppState` derives `environment` and `scope` from the client, so they cannot disagree.
+
+Model types are `nonisolated` so that decoding does not need the main actor.
 
 ### Data loading pattern
 
-All API data is loaded lazily using the `.task {}` modifier on the view that needs it. Each tab in the stack detail view fetches its own data when selected, and re-fetches on every visit to ensure freshness. The single stack endpoint provides the header data (name, recent operation, resource count) while dedicated list endpoints provide the tab contents.
+All API data is loaded lazily with `.task {}` on the view that needs it. `Loader` (in `Views/Components.swift`) wraps one load: spinner, content, or a `ContentUnavailableView` with Retry. Each tab in the stack detail view is its own `Loader`, so it fetches when selected and again on every visit. The stack read endpoint updates the header (name, recent operation, resource count) without blocking the tabs; the header shows the list data until then.
 
-`OperationDetailView` runs two `.task {}` modifiers in parallel: one to fetch the single operation (for `systemMessage`/`userMessage`), one to fetch logs. The logs flow doesn't block on the operation fetch, and a failed operation refresh keeps the list-derived data.
+`OperationDetailView` loads the single operation (for messages) and the logs together. The logs do not wait for the operation, and a failed operation refresh keeps the list-derived data.
 
-The stack list is sorted client-side by `recentOperation?.createdAt ?? createdAt`, descending. The API doesn't guarantee ordering by recent activity, so the sort happens in `StackListView.filteredStacks`.
+`ResourceDetailView` shows the list data as is: the resource read endpoint adds nothing and has returned 404 for valid IDs.
 
-Models use `Decodable` (not `Codable`) since the app is read-only and never encodes models back to JSON.
+The stack list is sorted client-side by `recentOperation?.createdAt ?? createdAt`, descending. The API doesn't guarantee ordering by recent activity.
+
+Models are `Decodable` only and decode only the fields the views use. Arbitrary JSON (`parameters`, `providerMetadata`) decodes into `JSONValue`.
 
 ## Key Constraints
 
@@ -37,9 +41,9 @@ Models use `Decodable` (not `Codable`) since the app is read-only and never enco
 
 **No App Sandbox.** The app reads `~/.config/sanity/` which requires filesystem access outside the sandbox. This is a developer tool, not an App Store app.
 
-**Swift 6 strict concurrency.** All model types must conform to `Sendable`. `AnyCodable` uses `@unchecked Sendable` because it wraps `Any` but only ever contains value types from JSON. The CI builds in Release mode (`-O`) which is stricter than Debug — always test with Release configuration before pushing.
+**Swift 6 strict concurrency.** All model types are `Sendable`, with no `@unchecked`. CI builds in Release mode, which can catch concurrency errors that Debug misses. Build Release before you push.
 
-**Colorblind-friendly status indicators.** Shape encodes state (circle = success, square = failure), color reinforces it. Never rely on color alone.
+**Colorblind-friendly status indicators.** Shape encodes state and color reinforces it: blue `●` completed, orange `■` failed, cyan `◆` in progress, gray `◆` queued, gray `○` unknown. The other Blueprints viewers use the same shapes. Never rely on color alone.
 
 **Fixed timestamp format.** Use `yyyy-MM-dd HH:mm` (or `HH:mm:ss` for logs), not locale-dependent formatting.
 
@@ -54,11 +58,9 @@ Management API (orgs, projects) uses `/v2021-06-07/` prefix, no scope headers.
 
 The app supports multiple API environments. Additional environments are only shown when their corresponding CLI config directory exists on disk.
 
-`Operation` exposes `systemMessage` and `userMessage` from the single-operation endpoint. The operations list row uses these as its title (preferring `userMessage`, then the first non-empty line of `systemMessage`, then "No message" with `.tertiary` styling).
+`Operation.title` is the row title: `userMessage`, then the first non-empty line of `systemMessage`. Rows without either show "No message" with `.tertiary` styling.
 
 `Resource` exposes `resolvedParameters` (parameters with templates expanded). Rendered in `ResourceDetailView` as a collapsed `DisclosureGroup`, only when non-nil and non-empty.
-
-**Note:** The API has an inconsistency where nested objects in some responses use `snake_case` keys while top-level fields use `camelCase`. The `Operation` model handles this with a custom decoder that tries both key conventions.
 
 ## Display conventions
 
@@ -68,13 +70,13 @@ Many list rows and metadata blocks render small `·`-separated runs of text. To 
 
 1. `id` (monospaced)
 2. counts (e.g. "5 resources")
-3. kind / type (e.g. resource type string)
+3. kind / type (resource type without the `sanity.` prefix)
 4. timestamp (the row's primary event time)
 5. secondary refs (parent IDs, etc.)
 
-Captions don't use label prefixes. Fields are positional only.
+Captions don't use label prefixes. Fields are positional only. Use `Caption`.
 
-`blueprintId` is intentionally omitted from list-row captions and the stack header — users rarely need it for navigation. It surfaces in the operation detail view header (where it's the only place it's actionable context).
+`blueprintId` is intentionally omitted from list-row captions and the stack header — users rarely need it for navigation. It shows in the operation detail metadata, the only place where it is actionable context.
 
 **Right column of list rows, left to right:**
 
@@ -85,7 +87,7 @@ Captions don't use label prefixes. Fields are positional only.
 
 **Header metadata** (e.g. `StackDetailView.header`) is freer than list rows but groups into clusters: identity (`id · count`) first, then the recent-operation cluster (`statusIndicator opId · createdAt · Xs`). Duration stays inside the operation cluster since the header has no list-row right column.
 
-**Detail views** (single-resource, single-operation) use labeled `metadataRow` pairs for created/updated/etc. The caption-line convention applies only to list rows and the stack header.
+**Detail views** (single-resource, single-operation) are a plain `List` with sections. Labeled values go in a `MetadataGrid`, which skips nil values, like the admin inspector. The caption-line convention applies only to list rows and the stack header.
 
 **Log rows** use `.system(.caption, design: .monospaced)` for the message body. The timestamp/level header is `.caption2` monospaced. Logs render inside a `List` with `.listStyle(.plain)`; do not replace this with a `ScrollView`.
 
@@ -101,17 +103,17 @@ Always verify Release builds before pushing — stricter Swift concurrency:
 xcodebuild -project BlueprintsBar.xcodeproj -scheme BlueprintsBar -configuration Release -derivedDataPath build build
 ```
 
-GitHub Actions builds and releases on `v*` tags. The app is unsigned — users clear quarantine with `xattr -cr` or System Settings.
+GitHub Actions builds and releases on `v*` tags. The app is unsigned: users clear quarantine with `xattr -cr` or System Settings.
 
-The Xcode project file (`project.pbxproj`) was generated via script. Adding or removing source files requires updating it manually or regenerating.
+The project uses a folder-synchronized group (`PBXFileSystemSynchronizedRootGroup`), so new files under `BlueprintsBar/` join the target without project file edits. Info.plist keys come from `INFOPLIST_KEY_*` build settings.
 
 ## Style Preferences
 
 - Lean on SwiftUI defaults for spacing, colors, and materials
 - Use semantic styles (`.secondary`, `.tertiary`, `.quaternary`) not custom colors
 - Keep views flat and declarative — avoid deep nesting or coordinator patterns
-- Load data with `.task {}`, not `onAppear` + Task
-- Error and loading states as simple inline views, not separate components
+- Load data with `.task {}` (or `Loader`), not `onAppear` + Task
+- Error and empty states use `ContentUnavailableView`, or one inline caption inside a detail list
 - Prefer computed properties over helper methods when no parameters needed
 - Don't make extra API calls that aren't justified — each endpoint fetch should serve a clear purpose
 - Always ask the user before git operations (commit, push, tag)
