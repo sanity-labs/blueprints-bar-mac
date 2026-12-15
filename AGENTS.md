@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-BlueprintsBar is a native macOS menubar app for browsing Sanity Blueprints API data. It is **read-only** — no POST, PUT, or DELETE operations. The app reads auth tokens from the local Sanity CLI config at `~/.config/sanity/config.json`.
+BlueprintsBar is a native macOS menubar app for browsing Sanity Blueprints API data. It is **read-only** — no POST, PUT, or DELETE operations. The app reads auth tokens from the local Sanity CLI config at `~/.config/sanity/config.json` (`~/.config/sanity-staging/config.json` for staging). A `SANITY_AUTH_TOKEN` environment variable overrides both. Without a token, the scope picker shows "Not Logged In".
 
 ## Architecture
 
@@ -89,6 +89,8 @@ Captions don't use label prefixes. Fields are positional only. Use `Caption`.
 1. duration (`Xs`) — only when paired with a known completion
 2. status indicator (shape via `StatusIndicator`)
 3. status text (uppercase caption, when meaningful)
+
+`OperationStatusView` renders items 1 to 3.
 4. chevron (when navigable)
 
 **Header metadata** (e.g. `StackDetailView.header`) is freer than list rows but groups into clusters: identity (`id · count`) first, then the recent-operation cluster (`statusIndicator opId · kind · createdAt · Xs`). Duration stays inside the operation cluster since the header has no list-row right column.
@@ -109,7 +111,9 @@ Always verify Release builds before pushing — stricter Swift concurrency:
 xcodebuild -project BlueprintsBar.xcodeproj -scheme BlueprintsBar -configuration Release -derivedDataPath build build
 ```
 
-GitHub Actions builds and releases on `v*` tags and sets `MARKETING_VERSION` from the tag. The app is unsigned: users clear quarantine with `xattr -cr` or System Settings.
+Release: tag `main` (`git tag -a vX.Y.Z -m "BlueprintsBar X.Y.Z"`) and push the tag. `.github/workflows/release.yml` runs on `v*` tags only. It builds Release on the GitHub-hosted `xcode-27` image, sets `MARKETING_VERSION` from the tag, zips the app, and creates a GitHub Release with generated notes. A pushed tag is the only place a version is declared; `MARKETING_VERSION` in the project stays `1.0`.
+
+The build is arm64 only and ad-hoc signed, not notarized: users clear quarantine with `xattr -cr` or System Settings. The deployment target and the runner image move together to each new macOS release; the README install section names the last release for older macOS.
 
 The project uses a folder-synchronized group (`PBXFileSystemSynchronizedRootGroup`), so new files under `BlueprintsBar/` join the target without project file edits. Info.plist keys come from `INFOPLIST_KEY_*` build settings.
 
