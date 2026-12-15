@@ -31,7 +31,6 @@ A `SANITY_AUTH_TOKEN` environment variable, when set, takes precedence over the 
 
 Click the menubar icon to open the popover. Select an organization or project, then browse stacks. A stack shows its resources, operations, and logs. An operation shows its kind, who started it, its messages, and its execution log.
 
-- **Environment**: the menu at the top right switches between sanity.io and sanity.work. An environment shows only when its CLI config directory exists (`~/.config/sanity`, `~/.config/sanity-staging`). The app remembers the last one.
 - **Back**: the chevron at the top left, or ⌘[
 - **Open in Window**: from the menu, detach into a standalone resizable window
 - **Quit**: from the menu, or ⌘Q
